@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>SIGNALZERO — Borealis-7 Live Voice Crisis Telemetry</title>
+<style>
+  :root {
+    --bg: #030712; --panel: #0b1222; --border: #1e293b;
+    --cyan: #22d3ee; --green: #34d399; --amber: #fbbf24; --red: #f87171;
+    --text: #e2e8f0; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); color: var(--text); }
+  .shell { max-width: 1220px; margin: 0 auto; padding: 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 18px; }
+  .brand h1 { margin: 0; font-size: 22px; letter-spacing: 2px; color: var(--cyan); }
+  .brand span { font-size: 12px; color: var(--muted); }
+  .pill { padding: 5px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); background: #0f172a; }
+  .pill.live { border-color: var(--green); color: var(--green); }
+  .pill.crit { border-color: var(--red); color: var(--red); animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+  .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--cyan); }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .metric { background: #060c1a; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+  .metric .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .metric .val { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  .bar-wrap { height: 10px; background: #1e293b; border-radius: 99px; overflow: hidden; margin-bottom: 12px; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, var(--red), var(--amber), var(--green)); transition: width .35s; }
+  .transcript { height: 290px; overflow-y: auto; background: #040814; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.5; }
+  .msg { margin-bottom: 10px; }
+  .msg.npc b { color: var(--cyan); }
+  .msg.caller b { color: var(--green); }
+  .msg.dtmf b { color: var(--amber); }
+  .msg.system b { color: var(--red); }
+  .controls { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  input[type=text] { flex: 1; min-width: 180px; background: #060c1a; border: 1px solid var(--border); color: var(--text); padding: 9px 11px; border-radius: 8px; font-family: inherit; }
+  button { background: #1e293b; color: var(--text); border: 1px solid #334155; padding: 9px 13px; border-radius: 8px; cursor: pointer; font-family: inherit; font-weight: 600; }
+  button:hover { border-color: var(--cyan); }
+  button.primary { background: #0891b2; border-color: #22d3ee; color: #020617; }
+  button.danger { background: #7f1d1d; border-color: #f87171; color: #fecaca; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 240px; margin: 10px auto 0; }
+  .key { padding: 12px 0; font-size: 16px; text-align: center; background: #0f172a; border: 1px solid #334155; border-radius: 8px; cursor: pointer; }
+  .key:hover { background: #1e293b; border-color: var(--amber); }
+  .key small { display: block; font-size: 9px; color: var(--muted); font-weight: 400; }
+  .bus-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .bus { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #060c1a; font-size: 12px; text-align: center; }
+  .bus.active { border-color: var(--green); box-shadow: 0 0 12px rgba(52,211,153,.28); color: var(--green); }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <h1>SIGNALZERO // STATION BOREALIS-7</h1>
+      <span>Twilio ConversationRelay Voice-First NPC &middot; Real-Time DTMF &amp; Barge-In Telemetry</span>
+    </div>
+    <div>
+      <span id="statusPill" class="pill">STANDBY 142.8 MHz</span>
+      <span id="loopPill" class="pill">LOOP #1</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Station Borealis-7 Live Telemetry</h2>
+        <div class="metrics">
+          <div class="metric"><div class="lbl">Oxygen</div><div id="mO2" class="val" style="color:var(--green)">240s</div></div>
+          <div class="metric"><div class="lbl">Hull Temp</div><div id="mTemp" class="val" style="color:var(--red)">96°C</div></div>
+          <div class="metric"><div class="lbl">Cryo Valve</div><div id="mValve" class="val" style="font-size:15px">SEALED</div></div>
+          <div class="metric"><div class="lbl">Bulkhead</div><div id="mLock" class="val" style="font-size:15px;color:var(--amber)">LOCKED</div></div>
+        </div>
+        <div class="bar-wrap"><div id="o2Bar" class="bar-fill" style="width:100%"></div></div>
+        <div class="bus-grid">
+          <div id="bus1" class="bus"><strong>*1 LIFE SUPPORT</strong><br/>-60% O2 Burn</div>
+          <div id="bus2" class="bus"><strong>*2 COMMS ARRAY</strong><br/>94% Signal / Secret</div>
+          <div id="bus3" class="bus"><strong>*3 THERMAL CORE</strong><br/>Cool &lt;85°C for Valve</div>
+        </div>
+        <div class="hint" id="clueLine">Clues: Standing by for emergency relay telemetry...</div>
+      </div>
+
+      <div class="card">
+        <h2>Live Radio Transcript (Twilio ConversationRelay Wire Protocol)</h2>
+        <div id="transcript" class="transcript">
+          <div class="msg system"><b>[RELAY]</b> Click <strong>Connect Live Call</strong> to test over the exact Twilio ConversationRelay WebSocket protocol, or dial the Twilio number to watch live telemetry here.</div>
+        </div>
+        <div class="controls">
+          <input id="promptInput" type="text" placeholder="Speak or type to Mara (e.g. 'Check telemetry', 'Equalize cryo valve', 'Launch pod')..."/>
+          <button id="sendBtn" class="primary">Transmit</button>
+          <button id="micBtn">Mic</button>
+          <button id="bargeBtn" class="danger">Barge-In Interrupt</button>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Call Simulator &amp; Callback Time-Loop</h2>
+        <div class="controls">
+          <input id="callerIdInput" type="text" value="+15550199" placeholder="Caller Phone (for Echo-Loop memory)"/>
+          <button id="connectBtn" class="primary">Connect Live Call</button>
+          <button id="hangupBtn">Hang Up</button>
+        </div>
+        <div class="hint">
+          Hanging up and clicking <strong>Connect Live Call</strong> again with the same caller ID triggers <strong>Echo-Loop Continuity</strong>: Mara remembers your previous loop and unlocks the hidden 9-1-0-4 black-box ending.
+        </div>
+
+        <h2 style="margin-top:18px">Phone Keypad (Real Twilio DTMF)</h2>
+        <div class="keypad" id="keypad">
+          <div class="key" data-d="1">1<small>LIFE</small></div>
+          <div class="key" data-d="2">2<small>COMMS</small></div>
+          <div class="key" data-d="3">3<small>THERM</small></div>
+          <div class="key" data-d="4">4</div>
+          <div class="key" data-d="5">5</div>
+          <div class="key" data-d="6">6</div>
+          <div class="key" data-d="7">7</div>
+          <div class="key" data-d="8">8</div>
+          <div class="key" data-d="9">9</div>
+          <div class="key" data-d="*">*<small>BUS</small></div>
+          <div class="key" data-d="0">0<small>PING</small></div>
+          <div class="key" data-d="#">#<small>ENTER</small></div>
+        </div>
+        <div class="hint" style="text-align:center">Press <code>*3</code> Thermal &middot; <code>0</code> Telemetry Ping &middot; <code>4729</code> or <code>9104</code> Bulkhead Override</div>
+      </div>
+
+      <div class="card">
+        <h2>Judge Outbound Distress Call Trigger</h2>
+        <div class="controls">
+          <input id="outboundPhone" type="text" placeholder="+1XXXXXXXXXX (E.164)"/>
+          <button id="outboundBtn">Call My Phone</button>
+        </div>
+        <div id="outboundStatus" class="hint">Requires Twilio credentials in server env; otherwise use the live browser simulator above.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+const telWs = new WebSocket(wsProto + location.host + '/ws/telemetry');
+let relayWs = null;
+let lastSpoken = '';
+let npcBuffer = '';
+
+function addMsg(role, text) {
+  const box = document.getElementById('transcript');
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  const label = role === 'npc' ? 'MARA CHEN' : (role === 'caller' ? 'YOU' : role.toUpperCase());
+  div.innerHTML = `<b>[${label}]</b> ${text.replace(/</g, '&lt;')}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+function speakText(text) {
+  if (!('speechSynthesis' in window) || !text) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.06;
+    window.speechSynthesis.speak(u);
+    lastSpoken = text;
+  } catch (e) {}
+}
+
+function renderTelemetry(t, caller) {
+  if (!t) return;
+  document.getElementById('mO2').textContent = `${t.oxygen_seconds}s`;
+  document.getElementById('mTemp').textContent = `${t.hull_temp_c}°C`;
+  document.getElementById('mValve').textContent = t.cryo_valve;
+  document.getElementById('mLock').textContent = t.bulkhead_unlocked ? 'UNLOCKED' : 'LOCKED';
+  document.getElementById('mLock').style.color = t.bulkhead_unlocked ? 'var(--green)' : 'var(--amber)';
+  document.getElementById('o2Bar').style.width = `${Math.max(0, Math.min(100, (t.oxygen_seconds / 240) * 100))}%`;
+  document.getElementById('loopPill').textContent = `LOOP #${t.loop_number} · ENDINGS ${caller ? caller.endings_unlocked.length : 0}/4`;
+  const sp = document.getElementById('statusPill');
+  sp.textContent = t.ending !== 'IN_PROGRESS' ? `ENDED: ${t.ending}` : `LIVE · ${t.stress_level}`;
+  sp.className = 'pill ' + (t.stress_level === 'CRITICAL' ? 'crit' : 'live');
+  ['bus1','bus2','bus3'].forEach(id => document.getElementById(id).classList.remove('active'));
+  if (t.power_bus === 'LIFE_SUPPORT') document.getElementById('bus1').classList.add('active');
+  if (t.power_bus === 'COMMS_ARRAY') document.getElementById('bus2').classList.add('active');
+  if (t.power_bus === 'THERMAL_CORE') document.getElementById('bus3').classList.add('active');
+  document.getElementById('clueLine').textContent =
+    `Clues: ${(t.discovered_clues || []).join(', ') || 'None yet'} | Barge-ins: ${t.interrupt_count} | DTMF: ${t.dtmf_count}`;
+}
+
+telWs.onmessage = (ev) => {
+  const data = JSON.parse(ev.data);
+  if (data.telemetry) renderTelemetry(data.telemetry, data.caller);
+  if (data.event === 'barge_in') addMsg('system', `Barge-in interrupt registered!`);
+};
+
+document.getElementById('connectBtn').onclick = () => {
+  if (relayWs && relayWs.readyState === WebSocket.OPEN) relayWs.close();
+  const caller = document.getElementById('callerIdInput').value.trim() || '+15550199';
+  relayWs = new WebSocket(wsProto + location.host + '/ws/twilio');
+  relayWs.onopen = () => {
+    addMsg('system', `Connected to /ws/twilio as ${caller} (ConversationRelay protocol)`);
+    relayWs.send(JSON.stringify({
+      type: 'setup',
+      callSid: 'WEB_' + Date.now(),
+      from: caller,
+      customParameters: { sendGreetingOverWs: true }
+    }));
+  };
+  relayWs.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === 'text') {
+      npcBuffer += msg.token || '';
+      if (msg.last) {
+        addMsg('npc', npcBuffer.trim());
+        speakText(npcBuffer.trim());
+        npcBuffer = '';
+      }
+    } else if (msg.type === 'end') {
+      addMsg('system', `Call ended cleanly (${msg.handoffData || ''}). Hang up and reconnect to test Echo-Loop callback!`);
+    }
+  };
+  relayWs.onclose = () => addMsg('system', 'Relay connection closed.');
+};
+
+document.getElementById('hangupBtn').onclick = () => {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  if (relayWs) relayWs.close();
+};
+
+function sendPrompt() {
+  const inp = document.getElementById('promptInput');
+  const text = inp.value.trim();
+  if (!text || !relayWs || relayWs.readyState !== WebSocket.OPEN) return;
+  addMsg('caller', text);
+  relayWs.send(JSON.stringify({ type: 'prompt', voicePrompt: text }));
+  inp.value = '';
+}
+document.getElementById('sendBtn').onclick = sendPrompt;
+document.getElementById('promptInput').onkeydown = (e) => { if (e.key === 'Enter') sendPrompt(); };
+
+document.getElementById('bargeBtn').onclick = () => {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  if (!relayWs || relayWs.readyState !== WebSocket.OPEN) return;
+  const snippet = (lastSpoken || 'Dr. Mara Chen speaking').slice(0, 48);
+  relayWs.send(JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: snippet }));
+};
+
+document.getElementById('keypad').onclick = (e) => {
+  const key = e.target.closest('.key');
+  if (!key || !relayWs || relayWs.readyState !== WebSocket.OPEN) return;
+  const d = key.dataset.d;
+  addMsg('dtmf', `Pressed [${d}]`);
+  relayWs.send(JSON.stringify({ type: 'dtmf', digit: d }));
+};
+
+document.getElementById('micBtn').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { addMsg('system', 'Web SpeechRecognition unavailable in this browser; type in the box above.'); return; }
+  const rec = new SR();
+  rec.lang = 'en-US';
+  rec.onresult = (ev) => {
+    document.getElementById('promptInput').value = ev.results[0][0].transcript;
+    sendPrompt();
+  };
+  rec.start();
+};
+
+document.getElementById('outboundBtn').onclick = async () => {
+  const phone = document.getElementById('outboundPhone').value.trim();
+  if (!phone) return;
+  const r = await fetch('/api/calls/trigger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ to_number: phone })
+  });
+  const data = await r.json();
+  document.getElementById('outboundStatus').textContent = JSON.stringify(data);
+};
+</script>
+</body>
+</html>
